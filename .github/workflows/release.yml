@@ -1,23 +1,93 @@
-# Baut das Paket und veröffentlicht es, sobald eine Marke wie v0.2.0 hochgeladen wird.
+# Baut die drei Pakete. Bei einer Marke wie v0.2.0 werden sie veröffentlicht, von Hand gestartet nur gebaut und getestet.
 name: Veröffentlichung
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   deb:
     # Das Paket soll mit den Bibliotheken von Ubuntu und Pop!_OS 24.04 laufen.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgstreamer1.0-dev libxkbcommon-dev dpkg-dev
+      - if: github.ref_type == 'tag'
+        run: grep -q "^version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: sudo apt-get update && sudo apt-get install -y libgstreamer1.0-dev libxkbcommon-dev dpkg-dev weston
       - run: rustup update stable && rustup default stable
-      - run: grep -q "^version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: tools/paket.sh
-      - name: Paket ablegen
+      - run: sudo apt-get install -y ./dist/*.deb && tools/probelauf.sh echocast
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: dist/*.deb, if-no-files-found: error }
+
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder weston
+      - run: flatpak remote-add --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - run: flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --repo=../lager ../bau paket/ch.swissecho.EchoCast.yml
+      - run: |
+          mkdir dist
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          flatpak build-bundle ../lager "dist/EchoCast-$version-x86_64.flatpak" ch.swissecho.EchoCast --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+      - run: flatpak install --user -y dist/*.flatpak && dbus-run-session tools/probelauf.sh flatpak run ch.swissecho.EchoCast
+      - uses: actions/upload-artifact@v4
+        with: { name: flatpak, path: dist/*.flatpak, if-no-files-found: error }
+
+  appimage:
+    # Je älter das System beim Bauen, auf desto mehr Systemen läuft es.
+    runs-on: ubuntu-24.04
+    container: debian:12
+    steps:
+      - run: >-
+          apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl file git pkg-config
+          libgstreamer1.0-dev libxkbcommon-dev glib-networking desktop-file-utils
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-pulseaudio
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal && echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+      - name: Werkzeug von AppImage holen
+        run: |
+          mkdir /werkzeug && cd /werkzeug
+          curl -sSfLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -sSfLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64" | sha256sum -c
+          chmod +x appimagetool-x86_64.AppImage
+      - run: APPIMAGETOOL=/werkzeug/appimagetool-x86_64.AppImage APPIMAGE_RUNTIME=/werkzeug/runtime-x86_64 tools/appimage.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: appimage, path: dist/*.AppImage, if-no-files-found: error }
+
+  appimage-probe:
+    # Auf fremden Systemen ohne GStreamer: Dort zeigt sich, ob alles Nötige dabei ist.
+    needs: appimage
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: "debian:12", holen: "apt-get update && apt-get install -y --no-install-recommends weston libegl1 libgl1-mesa-dri dbus" }
+          - { system: "fedora:latest", holen: "dnf install -y weston mesa-libEGL mesa-dri-drivers libxkbcommon dbus-daemon" }
+    container: ${{ matrix.system }}
+    steps:
+      - run: ${{ matrix.holen }}
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: appimage }
+      - run: chmod +x *.AppImage && APPIMAGE_EXTRACT_AND_RUN=1 dbus-run-session bash tools/probelauf.sh ./*.AppImage
+
+  veroeffentlichen:
+    if: github.ref_type == 'tag'
+    needs: [deb, flatpak, appimage, appimage-probe]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Pakete ablegen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" dist/*.deb --title "EchoCast $version" --notes "Paket herunterladen und öffnen." --latest
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "EchoCast ${GITHUB_REF_NAME#v}" --notes "Paket herunterladen und öffnen." --latest

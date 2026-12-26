@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, watch};
 use crate::avahi::{self, Visibility};
 use crate::bluetooth::{self, Ask, Bluetooth, Pairing, Track};
 use crate::device::{self, Device};
-use crate::network::{self, Network, Shared};
+use crate::network::{self, Firewall, Network, Shared};
 use crate::texts::{self, Texts};
 use crate::{APP_ID, mpris, picture};
 
@@ -58,6 +58,7 @@ pub enum Message {
     Drop,
     Share,
     Shared(Shared),
+    Copy(String),
     Bluetooth(Bluetooth),
     Ask(Ask),
     /// Die Auswahl für den Schlaftimer auf- oder zuklappen.
@@ -87,7 +88,8 @@ pub struct Window {
     visibility: Visibility,
     drag: Option<f64>,
     picture: Option<(String, Handle)>,
-    blocked: bool,
+    firewall: Firewall,
+    copied: bool,
     sharing: bool,
     share_failed: bool,
     logo: icon::Handle,
@@ -124,7 +126,8 @@ impl Application for Window {
             visibility: Visibility::default(),
             drag: None,
             picture: None,
-            blocked: false,
+            firewall: Firewall::Open,
+            copied: false,
             sharing: false,
             share_failed: false,
             logo: icon::from_svg_bytes(LOGO),
@@ -153,6 +156,12 @@ impl Application for Window {
                     self.drag = None;
                 }
                 self.view = view;
+                if self.view.guests > 0 && matches!(self.firewall, Firewall::Command(_)) {
+                    if let Some(network) = self.network() {
+                        device::keep_reached(&network.to_string());
+                    }
+                    self.firewall = Firewall::Open;
+                }
                 self.remember();
                 if !known && !image.is_empty() {
                     return cosmic::task::future(async move {
@@ -191,6 +200,10 @@ impl Application for Window {
             Message::Shared(shared) => {
                 (self.sharing, self.share_failed) = (false, shared == Shared::Failed);
                 self.look_at_firewall();
+            }
+            Message::Copy(command) => {
+                self.copied = true;
+                return cosmic::iced::clipboard::write(command);
             }
             Message::Bluetooth(state) => self.bluetooth = state,
             Message::Ask(ask) => {
@@ -310,18 +323,31 @@ impl Window {
     }
 
     fn look_at_firewall(&mut self) {
-        self.blocked = self.network().is_some_and(network::blocked);
+        let firewall = self.network().map(|network| network::firewall(network, PORT)).unwrap_or_default();
+        self.copied &= firewall == self.firewall;
+        self.firewall = firewall;
     }
 
     /// Ein verbundenes Handy kommt offensichtlich durch; dann stört der Hinweis nur.
     fn firewall(&self) -> Option<Element<'_, Message>> {
-        if !self.blocked || self.view.guests > 0 || self.view.cast.now.is_some() {
+        if self.view.guests > 0 || self.view.cast.now.is_some() {
             return None;
         }
-        let space = theme::spacing();
-        let hint = if self.share_failed { self.texts.share_failed } else { self.texts.firewall };
-        let share = button::suggested(self.texts.share).on_press_maybe((!self.sharing).then_some(Message::Share));
-        let card = column::with_capacity(2).push(text::body(hint)).push(share).spacing(space.space_xs).width(Length::Fill);
+        let (t, space) = (self.texts, theme::spacing());
+        let card = column::with_capacity(3).spacing(space.space_xs).width(Length::Fill);
+        let card = match &self.firewall {
+            Firewall::Open => return None,
+            Firewall::Button => {
+                let hint = if self.share_failed { t.share_failed } else { t.firewall };
+                let share = button::suggested(t.share).on_press_maybe((!self.sharing).then_some(Message::Share));
+                card.push(text::body(hint)).push(share)
+            }
+            Firewall::Command(command) => {
+                let label = if self.copied { t.copied } else { t.copy };
+                let copy = button::suggested(label).on_press(Message::Copy(command.clone()));
+                card.push(text::body(t.firewall_command)).push(text::monotext(command.as_str())).push(copy)
+            }
+        };
         let card = container(card).padding(space.space_s).class(theme::Container::Card).max_width(420.0);
         Some(container(card).padding([space.space_xs, space.space_m, 0, space.space_m]).center_x(Length::Fill).into())
     }

@@ -5,10 +5,14 @@ use std::path::Path;
 
 use if_addrs::IfAddr;
 
+use crate::device;
+
 /// Legt mit Rechten des Verwalters die Regel an; nur das installierte Paket bringt ihn mit.
 const HELPER: &str = "/usr/lib/echocast/freigabe";
 /// Dort vermerkt der Helfer das freigegebene Netz. Die Regeln selbst darf nur root lesen.
 const MARK: &str = "/var/lib/echocast/freigabe";
+/// Nur im Flatpak: auf welchem System es läuft.
+const HOST: &str = "/run/host/os-release";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Network {
@@ -51,11 +55,35 @@ fn metric(routes: &str, card: &str) -> u32 {
     default.filter_map(|c| c[6].parse().ok()).min().unwrap_or(u32::MAX)
 }
 
-/// Steht die Firewall im Weg, und können wir das ändern?
-pub fn blocked(network: &Network) -> bool {
-    let active = std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|text| enabled(&text));
-    let shared = std::fs::read_to_string(MARK).is_ok_and(|text| text.trim() == network.to_string());
-    active && !shared && Path::new(HELPER).exists()
+/// Steht die Firewall im Weg, und wie wird sie geöffnet?
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Firewall {
+    #[default]
+    Open,
+    /// Der Helfer aus dem Paket kann es.
+    Button,
+    /// Flatpak und AppImage haben keinen Helfer: Der Nutzer gibt den Befehl selbst ein.
+    Command(String),
+}
+
+pub fn firewall(network: &Network, port: u16) -> Firewall {
+    let name = network.to_string();
+    let config = std::fs::read_to_string("/etc/ufw/ufw.conf").ok();
+    if std::fs::read_to_string(MARK).is_ok_and(|text| text.trim() == name) {
+        Firewall::Open
+    } else if Path::new(HELPER).exists() {
+        if config.is_some_and(|text| enabled(&text)) { Firewall::Button } else { Firewall::Open }
+    } else if likely(config.as_deref(), &std::fs::read_to_string(HOST).unwrap_or_default()) && device::reached() != name {
+        Firewall::Command(format!("sudo ufw allow proto tcp from {name} to any port {port} comment EchoCast"))
+    } else {
+        Firewall::Open
+    }
+}
+
+/// Aus dem Flatpak ist die Einstellung der Firewall nicht zu sehen. Dann zählt, ob das System überhaupt ufw mitbringt.
+fn likely(config: Option<&str>, host: &str) -> bool {
+    let ubuntu = |line: &str| (line.starts_with("ID=") || line.starts_with("ID_LIKE=")) && line.contains("ubuntu");
+    config.map_or_else(|| host.lines().any(ubuntu), enabled)
 }
 
 fn enabled(config: &str) -> bool {
@@ -112,5 +140,15 @@ mod tests {
     fn reads_whether_the_firewall_is_on() {
         assert!(enabled("# ENABLED=no\nENABLED=yes\nLOGLEVEL=low\n"));
         assert!(!enabled("# ENABLED=yes\nENABLED=no\n"));
+    }
+
+    #[test]
+    fn guesses_the_firewall_only_when_it_cannot_look() {
+        let pop = "NAME=\"Pop!_OS\"\nID=pop\nID_LIKE=\"ubuntu debian\"\n";
+        assert!(likely(None, pop));
+        assert!(!likely(Some("ENABLED=no"), pop));
+        assert!(likely(Some("ENABLED=yes"), ""));
+        assert!(!likely(None, "ID=fedora\nHOME_URL=https://ubuntu.example\n"));
+        assert!(!likely(None, ""));
     }
 }

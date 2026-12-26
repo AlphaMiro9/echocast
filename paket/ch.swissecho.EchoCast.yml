@@ -1,0 +1,42 @@
+# Bauplan für das Flatpak; .github/workflows/release.yml macht daraus eine einzelne Datei.
+id: ch.swissecho.EchoCast
+runtime: org.freedesktop.Platform
+runtime-version: "26.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: echocast
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --system-talk-name=org.freedesktop.Avahi
+  - --system-talk-name=org.bluez
+  # Damit der Laptop beim Radiohören nicht einschläft.
+  - --system-talk-name=org.freedesktop.login1
+  - --own-name=org.mpris.MediaPlayer2.echocast
+  # Farben und Schrift von COSMIC.
+  - --filesystem=xdg-config/cosmic:ro
+  - --talk-name=com.system76.CosmicSettingsDaemon
+modules:
+  - name: echocast
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      build-args:
+        - --share=network
+      env:
+        CARGO_HOME: /run/build/echocast/cargo
+    build-commands:
+      - cargo build --release --locked -p echocast
+      - tools/einrichten.sh /app
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - .git
+          - .sysroot
+          - dist
+          - target

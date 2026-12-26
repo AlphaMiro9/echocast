@@ -70,6 +70,15 @@ pub fn keep_stations(stations: &[Station]) {
     }
 }
 
+/// Das Netz, in dem zuletzt ein Handy durchkam. Dort braucht es keinen Hinweis auf die Firewall mehr.
+pub fn reached() -> String {
+    fs::read_to_string(folder().join("netz")).unwrap_or_default()
+}
+
+pub fn keep_reached(network: &str) {
+    keep(&folder(), "netz", network);
+}
+
 /// Setzt den Sender zuoberst; false, wenn er dort schon steht.
 pub fn remember(stations: &mut Vec<Station>, new: Station) -> bool {
     if stations.first() == Some(&new) {

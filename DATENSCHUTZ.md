@@ -8,7 +8,7 @@ EchoCast hat kein Benutzerkonto, keine Werbung, keine Statistik und kein Trackin
 
 ## Was auf deinem Laptop bleibt
 
-Im Ordner `~/.local/share/echocast` liegen die fünf zuletzt gehörten Sender, der Name, den du dem Laptop gibst, und eine zufällige Kennung mit Zertifikat, damit dein Handy ihn wiedererkennt. Einzelne Sender entfernst du im Fenster mit dem Kreuz. Podcasts und Musik über Bluetooth merkt sich EchoCast nicht.
+Im Ordner `~/.local/share/echocast` liegen die fünf zuletzt gehörten Sender, der Name, den du dem Laptop gibst, und eine zufällige Kennung mit Zertifikat, damit dein Handy ihn wiedererkennt. Beim Flatpak und AppImage merkt sich EchoCast dort auch, in welchem Heimnetz dein Handy schon durchkam. Einzelne Sender entfernst du im Fenster mit dem Kreuz. Podcasts und Musik über Bluetooth merkt sich EchoCast nicht.
 
 ## Mit wem sich EchoCast verbindet
 
