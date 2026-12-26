@@ -52,11 +52,13 @@ cargo clippy --workspace --all-targets
 tools/paket.sh
 ```
 
-Das Paket liegt danach in `dist/`. `ECHOCAST_PORT=8010 cargo run -p echocast` läuft neben einem anderen Empfänger, `cargo run -p echocast-core --example dienst -- 8010` ganz ohne Fenster.
+Das Paket liegt danach in `dist/`. Flatpak (`paket/ch.swissecho.EchoCast.yml`) und AppImage (`tools/appimage.sh`, in Debian 12) baut GitHub. Beiden fehlt der Helfer für die Firewall, darum zeigt das Fenster dort den Befehl. Das Flatpak darf Bluetooth nicht entsperren: Dafür bräuchte es Zugriff auf alle Geräte.
+
+ `ECHOCAST_PORT=8010 cargo run -p echocast` läuft neben einem anderen Empfänger, `cargo run -p echocast-core --example dienst -- 8010` ganz ohne Fenster.
 
 ## Veröffentlichen
 
-`.github/workflows/ci.yml` prüft jeden Stand. Eine Marke wie `v0.2.0` baut das Paket und legt es als Release ab (`release.yml`); die Version steht in `Cargo.toml` und muss dazu passen, ebenso der Eintrag in `metainfo.xml`. Bilder in `res/fenster.png`.
+`.github/workflows/ci.yml` prüft jeden Stand. Eine Marke wie `v0.2.0` baut alle drei Pakete, startet sie probeweise und legt sie als Release ab (`release.yml`); `gh workflow run release.yml` baut nur zur Probe. Bausteine von anderen haben eine feste Prüfsumme; die Version steht in `Cargo.toml` und muss dazu passen, ebenso der Eintrag in `metainfo.xml`. Bilder in `res/fenster.png`.
 
 libcosmic ist auf einen Commit festgelegt, weil es noch keine stabile Schnittstelle hat. Es nutzt zbus 6; `crates/app` muss dieselbe Hauptversion nehmen.
 

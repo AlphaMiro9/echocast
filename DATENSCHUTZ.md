@@ -27,4 +27,4 @@ Wie bei jeder Internetverbindung sieht die Gegenseite deine IP-Adresse und den N
 
 ## Löschen
 
-Entferne EchoCast, damit verschwindet auch die Regel in der Firewall. Lösche danach den Ordner `~/.local/share/echocast`.
+Entferne EchoCast, damit verschwindet auch die Regel in der Firewall. Lösche danach den Ordner `~/.local/share/echocast`, beim Flatpak `~/.var/app/ch.swissecho.EchoCast`. Eine Regel, die du mit dem kopierten Befehl selbst angelegt hast, entfernst du mit demselben Befehl und `delete` nach `ufw`.

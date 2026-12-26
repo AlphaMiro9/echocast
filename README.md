@@ -32,6 +32,16 @@ Einmal koppeln, dann spielt das Handy auf dem Laptop. EchoCast zeigt, was läuft
 - **Medientasten:** Pause, Weiter und Lautstärke wie gewohnt
 - **Funkloch im WLAN?** Es geht von selbst weiter
 
+## Welche Datei?
+
+| Dein Laptop | Datei |
+| --- | --- |
+| Pop!_OS 24.04 oder Ubuntu 24.04 | `.deb`, am bequemsten |
+| Anderes Linux mit Flatpak | `.flatpak` |
+| Anderes Linux, ohne etwas zu installieren | `.AppImage`, vor dem Start als ausführbar markieren |
+
+Beim Flatpak schaltest du Bluetooth vor dem Koppeln manchmal selbst ein.
+
 ## Gehört dir, nicht uns
 
 Was du hörst, bleibt auf deinem Laptop. Wohin sich EchoCast verbindet, steht im [Datenschutz](DATENSCHUTZ.md).
@@ -39,8 +49,8 @@ Was du hörst, bleibt auf deinem Laptop. Wohin sich EchoCast verbindet, steht im
 ## Gut zu wissen
 
 - **Sprachen:** Deutsch, Français, Italiano, Rumantsch, English
-- **Geräte:** Pop!_OS 24.04 und Ubuntu 24.04 mit Intel- oder AMD-Prozessor, gemacht für den COSMIC-Desktop
-- **Im gleichen WLAN:** Beim ersten Mal fragt EchoCast, ob es die Firewall für dein Heimnetz öffnen darf
+- **Geräte:** Linux mit Intel- oder AMD-Prozessor, gemacht für den COSMIC-Desktop
+- **Im gleichen WLAN:** Steht die Firewall im Weg, hilft dir EchoCast, sie für dein Heimnetz zu öffnen
 - **Apps mit Googles Cast-Knopf,** etwa YouTube, verlangen meist ein Gerät von Google. Nimm dafür Bluetooth.
 - **Etwas klappt nicht?** [Schreib uns](https://github.com/AlphaMiro9/echocast/issues)
 

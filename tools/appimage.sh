@@ -25,13 +25,16 @@ cp "$system/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner" "$lib/gstreamer-1.0/"
 # Für verschlüsselte Adressen (https).
 cp "$system/gio/modules/libgiognutls.so" "$lib/gio/modules/"
 
+# Diese hier lädt GStreamer erst beim Start nach; ldd sieht sie nicht.
+cp -L "$system/libsoup-3.0.so.0" "$lib/"
+
 # Was zum System gehört, muss von dort kommen: C-Bibliothek, Grafik, Fenster.
 fremd='^(ld-linux.*|lib(c|m|dl|rt|pthread|resolv|util|gcc_s|stdc\+\+|EGL|GL|GLX|GLdispatch|gbm|drm|wayland-.*|X.*|x.*|expat|fontconfig|freetype|asound|z|com_err))\.so'
 export LD_LIBRARY_PATH=$system/pulseaudio
-find "$wurzel" -type f \( -name '*.so' -o -name echocast -o -name gst-plugin-scanner \) -print0 | xargs -0 ldd |
+find "$wurzel" -type f \( -name '*.so*' -o -name echocast -o -name gst-plugin-scanner \) -print0 | xargs -0 ldd |
     awk '/not found/ { print "fehlt:", $1 > "/dev/stderr"; schlecht = 1 } $3 ~ /^\// { print $3 } END { exit schlecht }' | sort -u |
     while read -r datei; do
-        [[ $(basename "$datei") =~ $fremd ]] || cp -L "$datei" "$lib/"
+        [[ $(basename "$datei") =~ $fremd ]] || cp -Lu "$datei" "$lib/"
     done
 unset LD_LIBRARY_PATH
 

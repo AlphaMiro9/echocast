@@ -1,6 +1,6 @@
 #!/bin/bash
 # Startet ein fertiges Paket ohne Bildschirm und schaut, ob es Ton hätte und auf Handys wartet: tools/probelauf.sh BEFEHL …
-# Fehlte ein Baustein für den Ton, bliebe der Anschluss 8009 zu. Braucht weston.
+# Fehlt ein Baustein für den Ton, steht «Kein Ton» im Protokoll. Braucht weston.
 set -uo pipefail
 XDG_RUNTIME_DIR=$(mktemp -d)
 export XDG_RUNTIME_DIR WAYLAND_DISPLAY=probe
@@ -16,6 +16,7 @@ for _ in {1..40}; do
 done
 sleep 2
 kill -0 $app 2>/dev/null || gut=1
+grep -q "Kein Ton" "$XDG_RUNTIME_DIR/app.log" && gut=1
 cat "$XDG_RUNTIME_DIR/app.log"
 [ $gut = 0 ] && echo "Läuft und wartet auf Handys." || { echo "Läuft nicht."; cat "$XDG_RUNTIME_DIR/weston.log"; }
 kill $app $fenster 2>/dev/null

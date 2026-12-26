@@ -372,8 +372,8 @@ impl Window {
         let ready = title == t.ready;
         let sound = !matches!(self.view.problem, Some(Problem::Sound(_)));
         let recent = (sound && !self.stations.is_empty()).then(|| self.recent());
-        // Mit der Liste darunter wird es sonst eng.
-        let logo = if recent.is_some() { 80 } else { 128 };
+        // Mit der Liste darunter oder dem Befehl darüber wird es sonst eng.
+        let logo = if recent.is_some() || matches!(self.firewall, Firewall::Command(_)) { 80 } else { 128 };
         let pair = self.bluetooth.present && self.bluetooth.phone.is_none();
         let pair = pair.then(|| {
             button::standard(t.pair).leading_icon(icon::from_name("bluetooth-symbolic").handle()).on_press(Message::Ask(Ask::Pair))

@@ -140,7 +140,10 @@ async fn hub(mut inbox: mpsc::UnboundedReceiver<Event>, publish: watch::Sender<V
     let (tell, mut news) = mpsc::unbounded_channel();
     let (sound, silent) = match sound::start(tell.clone()) {
         Ok(sound) => (Some(sound), None),
-        Err(why) => (None, Some(Problem::Sound(why))),
+        Err(why) => {
+            tracing::error!("Kein Ton: {why}");
+            (None, Some(Problem::Sound(why)))
+        }
     };
     let mut port = true;
     let mut closing = None;
