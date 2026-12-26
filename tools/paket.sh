@@ -34,13 +34,13 @@ Architecture: $art
 Maintainer: SwissEcho <swissecho@localhost>
 Installed-Size: $(du -sk "$wurzel/usr" | cut -f1)
 Depends: $libs, libwayland-client0, libegl1, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, avahi-daemon
-Recommends: pkexec, ufw, pipewire-pulse, mesa-vulkan-drivers
+Recommends: pkexec, ufw, bluez, libspa-0.2-bluetooth, pipewire-pulse, mesa-vulkan-drivers
 Section: sound
 Priority: optional
-Homepage: https://github.com/AlphaMiro9/swissecho
-Description: Macht den Laptop zum Lautsprecher für SwissEcho
- EchoCast erscheint im WLAN als Chromecast. Die Radio-App SwissEcho auf dem
- Handy spielt darüber Sender und Podcasts auf dem Laptop.
+Homepage: https://github.com/AlphaMiro9/echocast
+Description: Macht den Laptop zum Lautsprecher fürs Handy
+ EchoCast erscheint im WLAN als Chromecast für Radio und Podcasts und zeigt an,
+ was das Handy über Bluetooth auf dem Laptop spielt.
 X
 install -m755 paket/prerm "$wurzel/DEBIAN/prerm"
 (cd "$wurzel" && find usr -type f -print0 | sort -z | xargs -0 md5sum >DEBIAN/md5sums)

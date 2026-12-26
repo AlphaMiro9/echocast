@@ -34,7 +34,9 @@ pub enum News {
 /// Startet den Ton in einem eigenen Faden: Öffnen und Schliessen eines Senders kann stocken, das Gespräch darf es nicht.
 pub fn start(news: UnboundedSender<News>) -> Result<UnboundedSender<(u64, Action)>, String> {
     gst::init().map_err(|e| e.to_string())?;
-    if let Some(missing) = ["playbin3", "souphttpsrc", "scaletempo"].into_iter().find(|name| gst::ElementFactory::find(name).is_none()) {
+    if let Some(missing) =
+        ["playbin3", "souphttpsrc", "scaletempo", "volume"].into_iter().find(|name| gst::ElementFactory::find(name).is_none())
+    {
         return Err(format!("GStreamer: {missing}"));
     }
     let (tell, commands) = unbounded_channel();
@@ -42,7 +44,8 @@ pub fn start(news: UnboundedSender<News>) -> Result<UnboundedSender<(u64, Action
     std::thread::Builder::new()
         .name("ton".into())
         .spawn(move || {
-            runtime.block_on(Engine { news, epoch: 0, volume: 1.0, muted: false, turned: Instant::now(), job: None }.run(commands))
+            runtime
+                .block_on(Engine { news, epoch: 0, volume: 1.0, muted: false, turned: Instant::now(), fade: None, job: None }.run(commands))
         })
         .map_err(|e| e.to_string())?;
     Ok(tell)
@@ -55,6 +58,8 @@ struct Engine {
     muted: bool,
     /// Wann wir die Lautstärke zuletzt selbst gesetzt haben.
     turned: Instant,
+    /// Der Schlaftimer blendet aus: seit wann und wie lange.
+    fade: Option<(Instant, f64)>,
     job: Option<Job>,
 }
 
@@ -81,6 +86,8 @@ struct Job {
 
 struct Pipe {
     playbin: gst::Element,
+    /// Zum Ausblenden, getrennt von der Lautstärke: Deren Regler soll dabei stehen bleiben.
+    dimmer: Option<gst::Element>,
     messages: gst::bus::BusStream,
     /// Der erste Ton liegt bereit, und kein Sprung ist unterwegs.
     ready: bool,
@@ -177,6 +184,10 @@ impl Engine {
             }
             Action::Seek(position) => self.jump(|job| job.position = position),
             Action::Rate(rate) => self.jump(|job| job.rate = rate),
+            Action::Fade(seconds) => {
+                self.fade = seconds.map(|s| (Instant::now(), s));
+                self.dim();
+            }
             Action::Volume(level, muted) => {
                 (self.volume, self.muted) = (level, muted);
                 self.turned = Instant::now();
@@ -196,6 +207,14 @@ impl Engine {
             Err(why) => self.trouble(Trouble::Hopeless(why)),
         }
         self.turned = Instant::now();
+        self.dim();
+    }
+
+    fn dim(&self) {
+        let left = self.fade.map_or(1.0, |(since, length)| (1.0 - since.elapsed().as_secs_f64() / length).clamp(0.0, 1.0));
+        if let Some(dimmer) = self.job.as_ref().and_then(|j| j.pipe.as_ref()).and_then(|p| p.dimmer.as_ref()) {
+            dimmer.set_property("volume", left.powi(3));
+        }
     }
 
     /// Springen und Tempo sind für GStreamer dasselbe: an einer Stelle neu ansetzen.
@@ -286,6 +305,9 @@ impl Engine {
     }
 
     fn tick(&mut self) {
+        if self.fade.is_some() {
+            self.dim();
+        }
         let Some(job) = &mut self.job else { return };
         if job.retry_at.is_some_and(|at| at <= Instant::now()) {
             self.open();
@@ -391,11 +413,12 @@ fn open(job: &Job, volume: f64, muted: bool) -> Result<Pipe, String> {
         sink.set_property("stream-properties", about);
         playbin.set_property("audio-sink", sink);
     }
-    if !job.live {
-        // Hält beim schnelleren Hören die Tonhöhe.
-        let filter = gst::parse::bin_from_description("audioconvert ! scaletempo", true).map_err(|e| e.to_string())?;
-        playbin.set_property("audio-filter", filter);
-    }
+    // scaletempo hält beim schnelleren Hören die Tonhöhe.
+    let chain =
+        if job.live { "audioconvert ! volume name=dimmer" } else { "audioconvert ! scaletempo ! audioconvert ! volume name=dimmer" };
+    let filter = gst::parse::bin_from_description(chain, true).map_err(|e| e.to_string())?;
+    let dimmer = filter.by_name("dimmer");
+    playbin.set_property("audio-filter", filter);
     playbin.connect("source-setup", false, |values| {
         let source = values[1].get::<gst::Element>().ok()?;
         if source.has_property("user-agent") {
@@ -409,6 +432,7 @@ fn open(job: &Job, volume: f64, muted: bool) -> Result<Pipe, String> {
     let change = playbin.set_state(gst::State::Paused).map_err(|e| e.to_string());
     let pipe = Pipe {
         playbin,
+        dimmer,
         messages,
         ready: change == Ok(gst::StateChangeSuccess::NoPreroll),
         jump: !job.fixed && (job.position > 0.0 || job.rate != 1.0),

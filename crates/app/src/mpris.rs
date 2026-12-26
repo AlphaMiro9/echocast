@@ -72,8 +72,14 @@ fn track(now: &Now) -> String {
 
 #[interface(name = "org.mpris.MediaPlayer2.Player")]
 impl Player {
-    fn next(&self) {}
-    fn previous(&self) {}
+    fn next(&self) {
+        self.remote.send(Command::Next);
+    }
+
+    fn previous(&self) {
+        self.remote.send(Command::Previous);
+    }
+
     fn open_uri(&self, _uri: &str) {}
 
     fn play(&self) {
@@ -163,11 +169,11 @@ impl Player {
     }
     #[zbus(property)]
     fn can_go_next(&self) -> bool {
-        false
+        self.now().is_some_and(|n| n.next)
     }
     #[zbus(property)]
     fn can_go_previous(&self) -> bool {
-        false
+        self.now().is_some_and(|n| n.previous)
     }
     #[zbus(property)]
     fn can_play(&self) -> bool {
@@ -216,6 +222,10 @@ async fn follow(mut view: watch::Receiver<View>, remote: Remote) -> zbus::Result
             iface.metadata_changed(emit).await?;
             iface.can_seek_changed(emit).await?;
         }
+        if old.map(|n| (n.previous, n.next)) != new.map(|n| (n.previous, n.next)) {
+            iface.can_go_previous_changed(emit).await?;
+            iface.can_go_next_changed(emit).await?;
+        }
         if old.map(|n| n.rate) != new.map(|n| n.rate) {
             iface.rate_changed(emit).await?;
         }
@@ -238,7 +248,7 @@ async fn follow(mut view: watch::Receiver<View>, remote: Remote) -> zbus::Result
 }
 
 /// Solange der Rückgabewert lebt, geht der Laptop nicht von selbst schlafen. Bildschirm und Deckel bleiben, wie sie sind.
-async fn stay_awake() -> zbus::Result<OwnedFd> {
+pub async fn stay_awake() -> zbus::Result<OwnedFd> {
     let bus = Connection::system().await?;
     let manager = "org.freedesktop.login1";
     let ask = ("sleep", "EchoCast", "Radio", "block");

@@ -1,5 +1,6 @@
-//! EchoCast macht den Laptop zum Lautsprecher für SwissEcho. Hier beginnt alles: Gerät vorbereiten, Fenster öffnen.
+//! EchoCast macht den Laptop zum Lautsprecher fürs Handy. Hier beginnt alles: Gerät vorbereiten, Fenster öffnen.
 mod avahi;
+mod bluetooth;
 mod device;
 mod mpris;
 mod network;

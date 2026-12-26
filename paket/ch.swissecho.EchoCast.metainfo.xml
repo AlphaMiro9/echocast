@@ -4,23 +4,29 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>EchoCast</name>
-  <summary>Play radio and podcasts from your phone on this laptop</summary>
-  <summary xml:lang="de">Radio und Podcasts vom Handy auf diesem Laptop abspielen</summary>
-  <summary xml:lang="fr">Écouter la radio et les podcasts du téléphone sur cet ordinateur</summary>
-  <summary xml:lang="it">Ascolta radio e podcast del telefono su questo portatile</summary>
-  <summary xml:lang="rm">Tadlar radio e podcasts dal telefonin sin quest laptop</summary>
+  <summary>Play music, radio and podcasts from your phone on this laptop</summary>
+  <summary xml:lang="de">Musik, Radio und Podcasts vom Handy auf diesem Laptop abspielen</summary>
+  <summary xml:lang="fr">Écouter la musique, la radio et les podcasts du téléphone sur cet ordinateur</summary>
+  <summary xml:lang="it">Ascolta musica, radio e podcast del telefono su questo portatile</summary>
+  <summary xml:lang="rm">Tadlar musica, radio e podcasts dal telefonin sin quest laptop</summary>
   <description>
-    <p>EchoCast turns your laptop into a speaker for SwissEcho, the Swiss radio app. Open EchoCast, pick the laptop on your phone and listen.</p>
-    <p xml:lang="de">EchoCast macht deinen Laptop zum Lautsprecher für SwissEcho, die Schweizer Radio-App. EchoCast öffnen, am Handy den Laptop wählen und hören.</p>
-    <p xml:lang="fr">EchoCast transforme ton ordinateur en haut-parleur pour SwissEcho, l’app radio suisse. Ouvre EchoCast, choisis l’ordinateur sur ton téléphone et écoute.</p>
-    <p xml:lang="it">EchoCast trasforma il tuo portatile in un altoparlante per SwissEcho, l’app radio svizzera. Apri EchoCast, scegli il portatile sul telefono e ascolta.</p>
-    <p xml:lang="rm">EchoCast fa da tes laptop in autpledader per SwissEcho, l’app da radio svizra. Avra EchoCast, tscherna il laptop sin il telefonin e taidla.</p>
+    <p>EchoCast turns your laptop into a speaker for your phone. Radio and podcasts arrive over Wi-Fi, for example from SwissEcho, and almost any other app plays over Bluetooth. With sleep timer, queue and your recent stations.</p>
+    <p xml:lang="de">EchoCast macht deinen Laptop zum Lautsprecher fürs Handy. Radio und Podcasts kommen über das WLAN, etwa von SwissEcho, und fast jede andere App spielt über Bluetooth. Mit Schlaftimer, Warteschlange und deinen letzten Sendern.</p>
+    <p xml:lang="fr">EchoCast transforme ton ordinateur en haut-parleur pour ton téléphone. La radio et les podcasts arrivent par le wifi, par exemple depuis SwissEcho, et presque toutes les autres apps passent par Bluetooth. Avec minuterie de sommeil, file d’attente et tes dernières stations.</p>
+    <p xml:lang="it">EchoCast trasforma il tuo portatile in un altoparlante per il telefono. Radio e podcast arrivano via WLAN, per esempio da SwissEcho, e quasi tutte le altre app via Bluetooth. Con timer di spegnimento, coda e le tue ultime stazioni.</p>
+    <p xml:lang="rm">EchoCast fa da tes laptop in autpledader per il telefonin. Radio e podcasts arrivan sur il WLAN, per exempel da SwissEcho, e bunamain mintga autra app sur Bluetooth. Cun timer da durmir, colonna e tes ultims emetturs.</p>
   </description>
   <launchable type="desktop-id">ch.swissecho.EchoCast.desktop</launchable>
   <developer id="ch.swissecho">
     <name>SwissEcho</name>
   </developer>
-  <url type="homepage">https://github.com/AlphaMiro9/swissecho</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/AlphaMiro9/echocast/main/res/fenster.png</image>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com/AlphaMiro9/echocast</url>
+  <url type="bugtracker">https://github.com/AlphaMiro9/echocast/issues</url>
   <provides>
     <binary>echocast</binary>
   </provides>
@@ -34,6 +40,7 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.2.0" date="2026-12-26"/>
     <release version="0.1.0" date="2026-12-26"/>
   </releases>
 </component>

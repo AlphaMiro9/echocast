@@ -5,5 +5,5 @@ mod envelope;
 mod server;
 mod sound;
 
-pub use cast::{Command, Now, Phase, Snapshot};
+pub use cast::{Command, Now, Phase, Snapshot, Station};
 pub use server::{Identity, Problem, Remote, Service, View};

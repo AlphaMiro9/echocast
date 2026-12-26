@@ -144,8 +144,18 @@ async fn hub(mut inbox: mpsc::UnboundedReceiver<Event>, publish: watch::Sender<V
     };
     let mut port = true;
     let mut closing = None;
+    let mut second = interval(Duration::from_secs(1));
+    second.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last = tokio::time::Instant::now();
     loop {
+        if !receiver.sleeping() {
+            last = tokio::time::Instant::now();
+        }
         tokio::select! {
+            _ = second.tick(), if receiver.sleeping() => {
+                receiver.pass(last.elapsed().as_secs_f64());
+                last = tokio::time::Instant::now();
+            }
             event = inbox.recv() => match event {
                 Some(Event::Connected(client, line)) => {
                     receiver.connect(client);

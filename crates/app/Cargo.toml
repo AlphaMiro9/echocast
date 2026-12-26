@@ -3,13 +3,15 @@ name = "echocast"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Macht den Laptop zum Lautsprecher für SwissEcho"
+description = "Macht den Laptop zum Lautsprecher fürs Handy"
 
 [dependencies]
 echocast-core = { path = "../core" }
 if-addrs = "0.13"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-tokio = { version = "1", features = ["process"] }
+serde = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["process", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }

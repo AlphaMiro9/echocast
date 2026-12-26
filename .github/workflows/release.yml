@@ -1,0 +1,23 @@
+# Baut das Paket und veröffentlicht es, sobald eine Marke wie v0.2.0 hochgeladen wird.
+name: Veröffentlichung
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  deb:
+    # Das Paket soll mit den Bibliotheken von Ubuntu und Pop!_OS 24.04 laufen.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgstreamer1.0-dev libxkbcommon-dev dpkg-dev
+      - run: rustup update stable && rustup default stable
+      - run: grep -q "^version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: tools/paket.sh
+      - name: Paket ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" dist/*.deb --title "EchoCast $version" --notes "Paket herunterladen und öffnen." --latest

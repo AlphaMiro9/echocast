@@ -1,16 +1,49 @@
+<div align="center">
+
+<img src="res/ch.swissecho.EchoCast.svg" width="112" alt="EchoCast">
+
 # EchoCast
 
-<img src="res/ch.swissecho.EchoCast.svg" width="96" alt="">
+**Dein Laptop wird zum Lautsprecher fürs Handy.**<br>
+Ohne Konto. Ohne Werbung. Ohne Tracking.
 
-**Dein Laptop wird zum Lautsprecher für [SwissEcho](https://github.com/AlphaMiro9/swissecho).**
+[Für Linux herunterladen](https://github.com/AlphaMiro9/echocast/releases/latest)
 
-EchoCast öffnen, in SwissEcho auf dem Handy den Laptop wählen, zuhören. Radio und Podcasts laufen dann auf dem Laptop, und das Handy bleibt die Fernbedienung.
+<br>
 
-- Schweizer Sender und Podcast-Folgen, mit Springen und schnellerem Hören
-- Pause, Stopp und Lautstärke am Handy, im Fenster oder mit den Medientasten
-- Reisst die Verbindung ab, geht es von selbst weiter
-- Kein Konto, keine Werbung, kein Tracking
+<img src="res/fenster.png" width="80%" alt="Links ist EchoCast bereit und zeigt die zuletzt gehörten Sender, rechts läuft ein Radio">
 
-Läuft unter Linux, gemacht für den COSMIC-Desktop. Handy und Laptop müssen im gleichen WLAN sein. Beim ersten Mal fragt EchoCast, ob es die Firewall für dein Heimnetz öffnen darf.
+</div>
 
-Freie Software unter der GPL 3.0 oder neuer.
+## Handy wählen, zuhören
+
+Öffne EchoCast und wähle in [SwissEcho](https://github.com/AlphaMiro9/swissecho) den Laptop als Lautsprecher. Radio und Podcasts laufen dann auf dem Laptop, und das Handy bleibt die Fernbedienung.
+
+## Fast jede andere App: über Bluetooth
+
+Einmal koppeln, dann spielt das Handy auf dem Laptop. EchoCast zeigt, was läuft, und hat die Knöpfe dazu.
+
+## Was man so braucht
+
+- **Zuletzt gehört:** Sender am Laptop wieder starten, ganz ohne Handy
+- **Schlaftimer:** Der Ton wird langsam leiser und hört dann auf
+- **Warteschlange:** vor und zurück, wenn deine App eine schickt
+- **Eigener Name:** zum Beispiel «Küche»
+- **Medientasten:** Pause, Weiter und Lautstärke wie gewohnt
+- **Funkloch im WLAN?** Es geht von selbst weiter
+
+## Gehört dir, nicht uns
+
+Was du hörst, bleibt auf deinem Laptop. Wohin sich EchoCast verbindet, steht im [Datenschutz](DATENSCHUTZ.md).
+
+## Gut zu wissen
+
+- **Sprachen:** Deutsch, Français, Italiano, Rumantsch, English
+- **Geräte:** Pop!_OS 24.04 und Ubuntu 24.04 mit Intel- oder AMD-Prozessor, gemacht für den COSMIC-Desktop
+- **Im gleichen WLAN:** Beim ersten Mal fragt EchoCast, ob es die Firewall für dein Heimnetz öffnen darf
+- **Apps mit Googles Cast-Knopf,** etwa YouTube, verlangen meist ein Gerät von Google. Nimm dafür Bluetooth.
+- **Etwas klappt nicht?** [Schreib uns](https://github.com/AlphaMiro9/echocast/issues)
+
+---
+
+<sub>EchoCast ist unabhängig und nicht mit Google verbunden; Chromecast ist eine Marke von Google. Der Code steht unter der [GPL-3.0-or-later](LICENSE).</sub>

@@ -4,7 +4,12 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use echocast_core::Identity;
+use echocast_core::{Identity, Station};
+
+/// Länger zeigen die Handys Namen nicht an.
+const NAME: usize = 40;
+/// So viele Sender passen ins Fenster, ohne zu erschlagen.
+const STATIONS: usize = 5;
 
 pub struct Device {
     pub id: String,
@@ -35,8 +40,45 @@ impl Device {
                 new
             }
         };
-        Ok(Device { id, name: format!("EchoCast ({})", host()), identity })
+        Ok(Device { id, name: name(&read("name").unwrap_or_default()), identity })
     }
+}
+
+/// Der selbst gewählte Name, sonst der des Laptops.
+fn name(wish: &str) -> String {
+    let wish: String = wish.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(NAME).collect();
+    if wish.is_empty() { format!("EchoCast ({})", host()) } else { wish }
+}
+
+/// Merkt sich einen neuen Namen und sagt, wie das Gerät jetzt heisst; ein leerer holt den ursprünglichen zurück.
+pub fn rename(wish: &str) -> String {
+    let name = name(wish);
+    keep(&folder(), "name", if wish.trim().is_empty() { "" } else { &name });
+    name
+}
+
+/// Die zuletzt gehörten Sender. Sie bleiben auf diesem Laptop.
+pub fn stations() -> Vec<Station> {
+    let text = fs::read_to_string(folder().join("stations.json")).unwrap_or_default();
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+pub fn keep_stations(stations: &[Station]) {
+    match serde_json::to_string(stations) {
+        Ok(text) => keep(&folder(), "stations.json", &text),
+        Err(e) => tracing::warn!("Zuletzt gehört: {e}"),
+    }
+}
+
+/// Setzt den Sender zuoberst; false, wenn er dort schon steht.
+pub fn remember(stations: &mut Vec<Station>, new: Station) -> bool {
+    if stations.first() == Some(&new) {
+        return false;
+    }
+    stations.retain(|old| old.url != new.url);
+    stations.insert(0, new);
+    stations.truncate(STATIONS);
+    true
 }
 
 fn folder() -> PathBuf {
@@ -64,4 +106,29 @@ fn host() -> String {
         Some(value).filter(|v| !v.is_empty())
     });
     pretty.or_else(|| fs::read_to_string("/proc/sys/kernel/hostname").ok()).map_or_else(|| "Laptop".into(), |name| name.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembers_the_last_stations() {
+        let station = |url: &str, title: &str| Station { url: url.into(), title: title.into(), ..Station::default() };
+        let mut list = Vec::new();
+        for n in 0..7 {
+            assert!(remember(&mut list, station(&n.to_string(), "alt")));
+        }
+        assert!(remember(&mut list, station("4", "neu")));
+        assert!(!remember(&mut list, station("4", "neu")));
+        assert_eq!(list.iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), ["4", "6", "5", "3", "2"]);
+        assert_eq!(list[0].title, "neu");
+    }
+
+    #[test]
+    fn takes_a_name_of_its_own() {
+        assert_eq!(name("  Küche \n unten "), "Küche unten");
+        assert!(name("  ").starts_with("EchoCast ("));
+        assert_eq!(name(&"ü".repeat(99)).chars().count(), NAME);
+    }
 }

@@ -1512,12 +1512,14 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "echocast"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "echocast-core",
  "if-addrs",
  "image",
  "libcosmic",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -1527,11 +1529,12 @@ dependencies = [
 
 [[package]]
 name = "echocast-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "gstreamer",
  "rcgen",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-rustls",

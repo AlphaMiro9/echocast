@@ -52,28 +52,38 @@ trait EntryGroup {
 }
 
 /// Hält den Eintrag aktuell, solange [wanted] gilt. [id] unterscheidet uns von anderen Geräten im Netz.
-pub async fn announce(name: String, id: String, port: u16, mut wanted: watch::Receiver<bool>, tell: watch::Sender<Visibility>) {
+pub async fn announce(
+    mut name: watch::Receiver<String>,
+    id: String,
+    port: u16,
+    mut wanted: watch::Receiver<bool>,
+    tell: watch::Sender<Visibility>,
+) {
     let mut bus = None;
-    let mut entry: Option<(Network, EntryGroupProxy<'static>)> = None;
+    let mut entry: Option<(Network, String, EntryGroupProxy<'static>)> = None;
     loop {
         let network = network::find();
+        let called = name.borrow_and_update().clone();
         let stands = match &entry {
-            Some((at, group)) => {
-                *wanted.borrow() && Some(at) == network.as_ref() && group.get_state().await.is_ok_and(|state| FINE.contains(&state))
+            Some((at, known, group)) => {
+                *wanted.borrow()
+                    && *known == called
+                    && Some(at) == network.as_ref()
+                    && group.get_state().await.is_ok_and(|state| FINE.contains(&state))
             }
             None => false,
         };
         if !stands {
-            if let Some((_, group)) = entry.take() {
+            if let Some((_, _, group)) = entry.take() {
                 let _ = group.free().await;
             }
             let state = match network {
                 None => Visibility::NoNetwork,
                 Some(_) if !*wanted.borrow() => Visibility::Unknown,
-                Some(network) => match register(&mut bus, &network, &name, &id, port).await {
+                Some(network) => match register(&mut bus, &network, &called, &id, port).await {
                     Ok(group) => {
-                        tracing::info!("Sichtbar als «{name}» auf {}", network.address);
-                        entry = Some((network.clone(), group));
+                        tracing::info!("Sichtbar als «{called}» auf {}", network.address);
+                        entry = Some((network.clone(), called, group));
                         Visibility::Visible(network)
                     }
                     Err(e) => {
@@ -87,6 +97,7 @@ pub async fn announce(name: String, id: String, port: u16, mut wanted: watch::Re
         }
         tokio::select! {
             () = tokio::time::sleep(LOOK) => {}
+            changed = name.changed() => if changed.is_err() { return },
             changed = wanted.changed() => if changed.is_err() { return },
         }
     }

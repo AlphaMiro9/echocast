@@ -17,6 +17,14 @@ const MEDIA: &str = "urn:x-cast:com.google.cast.media";
 const LINKS: usize = 32;
 /// Darüber und darunter versteht man nichts mehr.
 const RATES: std::ops::RangeInclusive<f64> = 0.5..=3.0;
+/// So lang darf eine Warteschlange werden.
+const ITEMS: usize = 500;
+/// So viel Beschreibung geht je Sendung an die Handys zurück; ein paar davon müssen in eine Nachricht passen.
+const ABOUT: usize = 8 * 1024;
+/// So viele Sekunden vor dem Ende des Schlaftimers wird der Ton leiser.
+const FADE: f64 = 30.0;
+/// Weiter vorne heisst «Zurück»: die vorige Sendung. Danach: diese nochmals von vorn.
+const RESTART: f64 = 5.0;
 
 /// Eine Verbindung zu einem Handy.
 pub type Client = u64;
@@ -49,18 +57,41 @@ pub enum SoundState {
 /// Auftrag an den Ton.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    Load { url: String, live: bool, position: f64, rate: f64, play: bool },
+    Load {
+        url: String,
+        live: bool,
+        position: f64,
+        rate: f64,
+        play: bool,
+    },
     Play,
     Pause,
     Stop,
     Seek(f64),
     Rate(f64),
     Volume(f64, bool),
+    /// In so vielen Sekunden bis zur Stille ausblenden; None holt den Ton zurück.
+    Fade(Option<f64>),
+}
+
+/// Ein Sender, den man am Laptop ohne Handy wieder starten kann.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Station {
+    pub url: String,
+    pub content_type: String,
+    pub title: String,
+    pub subtitle: String,
+    pub image: String,
 }
 
 /// Was am Laptop selbst gedrückt wird, im Fenster oder mit den Medientasten.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Command {
+    Start(Station),
+    Next,
+    Previous,
+    /// Schlaftimer in Minuten; None schaltet ihn aus.
+    Sleep(Option<u32>),
     Play,
     Pause,
     Stop,
@@ -83,6 +114,11 @@ pub struct Now {
     pub duration: Option<f64>,
     pub rate: f64,
     pub retrying: bool,
+    pub url: String,
+    pub content_type: String,
+    /// Gibt es in der Warteschlange etwas davor und danach?
+    pub previous: bool,
+    pub next: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -92,15 +128,82 @@ pub struct Snapshot {
     pub failed: Option<String>,
     pub volume: f64,
     pub muted: bool,
+    /// So viele Minuten läuft es noch, dann schläft es ein.
+    pub sleep: Option<u32>,
+    /// Wie oft der Schlaftimer schon abgelaufen ist: So hören auch andere Tonquellen auf ihn.
+    pub slept: u64,
 }
+
+struct Item {
+    id: i64,
+    media: Value,
+    autoplay: bool,
+    start: f64,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Repeat {
+    #[default]
+    Off,
+    All,
+    Single,
+}
+
+impl Repeat {
+    fn read(mode: &Value) -> Option<Self> {
+        match mode.as_str()? {
+            "REPEAT_OFF" => Some(Repeat::Off),
+            "REPEAT_ALL" | "REPEAT_ALL_AND_SHUFFLE" => Some(Repeat::All),
+            "REPEAT_SINGLE" => Some(Repeat::Single),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Repeat::Off => "REPEAT_OFF",
+            Repeat::All => "REPEAT_ALL",
+            Repeat::Single => "REPEAT_SINGLE",
+        }
+    }
+}
+
+/// Eine einzelne Sendung ist eine Warteschlange mit einem Eintrag.
+#[derive(Default)]
+struct Queue {
+    items: Vec<Item>,
+    at: usize,
+    repeat: Repeat,
+    /// Zuletzt ging es rückwärts: Lässt sich der Eintrag nicht abspielen, kommt der davor dran.
+    back: bool,
+}
+
+impl Queue {
+    fn next(&self) -> Option<usize> {
+        let next = self.at + 1;
+        if next < self.items.len() { Some(next) } else { (self.repeat == Repeat::All && self.items.len() > 1).then_some(0) }
+    }
+
+    fn previous(&self) -> Option<usize> {
+        self.at.checked_sub(1).or_else(|| (self.repeat == Repeat::All && self.items.len() > 1).then(|| self.items.len() - 1))
+    }
+
+    fn find(&self, id: &Value) -> Option<usize> {
+        let id = id.as_i64()?;
+        self.items.iter().position(|item| item.id == id)
+    }
+}
+
+/// Wer einen Ladeauftrag gab: Handy, Absender und Nummer.
+type Order = (Client, String, u64);
 
 struct Playing {
     now: Now,
-    url: String,
-    content_type: Value,
+    /// Bleibt für die ganze Warteschlange gleich, sonst hielte das Handy sie beim nächsten Titel für beendet.
+    id: i64,
     metadata: Value,
     /// Wer den Ladeauftrag gab, bis der erste Ton kommt: Scheitert er, erfährt es dieses Handy.
-    order: Option<(Client, String, u64)>,
+    order: Option<Order>,
 }
 
 #[derive(Default)]
@@ -118,7 +221,13 @@ pub struct Receiver {
     seed: String,
     sessions: u64,
     media: Option<Playing>,
+    queue: Queue,
+    /// Ladeaufträge bisher, und alles, was sonst eine Nummer braucht.
+    loads: i64,
     count: i64,
+    /// Verbleibende Sekunden des Schlaftimers.
+    sleep: Option<f64>,
+    slept: u64,
     epoch: u64,
     volume: f64,
     muted: bool,
@@ -134,7 +243,11 @@ impl Receiver {
             seed,
             sessions: 0,
             media: None,
+            queue: Queue::default(),
+            loads: 0,
             count: 0,
+            sleep: None,
+            slept: 0,
             epoch: 0,
             volume: 1.0,
             muted: false,
@@ -163,7 +276,19 @@ impl Receiver {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { now: self.media.as_ref().map(|m| m.now.clone()), failed: self.failed.clone(), volume: self.volume, muted: self.muted }
+        let now = self.media.as_ref().map(|m| Now {
+            previous: self.queue.previous().is_some(),
+            next: self.queue.next().is_some(),
+            ..m.now.clone()
+        });
+        Snapshot {
+            now,
+            failed: self.failed.clone(),
+            volume: self.volume,
+            muted: self.muted,
+            sleep: self.sleep.map(|left| (left / 60.0).ceil() as u32),
+            slept: self.slept,
+        }
     }
 
     pub fn ping(&mut self, client: Client) {
@@ -220,10 +345,7 @@ impl Receiver {
         match kind {
             "GET_STATUS" => {}
             "LAUNCH" if body["appId"] == APP => {
-                if self.session.is_none() {
-                    self.sessions += 1;
-                    self.session = Some(format!("{}-{}", self.seed, self.sessions));
-                }
+                self.open_session();
             }
             "LAUNCH" => {
                 let answer = json!({"type": "LAUNCH_ERROR", "requestId": request, "reason": "NOT_FOUND"});
@@ -251,6 +373,13 @@ impl Receiver {
     pub fn close(&mut self) {
         self.end_session();
         self.tell_receiver();
+    }
+
+    fn open_session(&mut self) {
+        if self.session.is_none() {
+            self.sessions += 1;
+            self.session = Some(format!("{}-{}", self.seed, self.sessions));
+        }
     }
 
     fn end_session(&mut self) {
@@ -302,14 +431,15 @@ impl Receiver {
         let request = body["requestId"].as_u64().unwrap_or(0);
         match kind {
             "GET_STATUS" => {}
-            "LOAD" => return self.load(client, &message.source, request, body),
+            "LOAD" | "QUEUE_LOAD" => return self.load(client, &message.source, request, kind, body),
             "SET_VOLUME" => {
                 self.set_volume(&body["volume"]);
                 self.tell_receiver();
             }
-            "PLAY" | "PAUSE" | "SEEK" | "STOP" | "SET_PLAYBACK_RATE" => {
+            "PLAY" | "PAUSE" | "SEEK" | "STOP" | "SET_PLAYBACK_RATE" | "QUEUE_UPDATE" | "QUEUE_INSERT" | "QUEUE_REMOVE"
+            | "QUEUE_GET_ITEM_IDS" | "QUEUE_GET_ITEMS" => {
                 let asked = body["mediaSessionId"].as_i64();
-                let Some(media) = self.media.as_ref().filter(|m| asked.is_none_or(|id| id == m.now.id)) else {
+                let Some(media) = self.media.as_ref().filter(|m| asked.is_none_or(|id| id == m.id)) else {
                     return self.refuse(client, message, request);
                 };
                 let (live, playing) = (media.now.live, media.now.phase != Phase::Paused);
@@ -326,6 +456,21 @@ impl Receiver {
                         }
                     }
                     "STOP" => self.finish("CANCELLED"),
+                    "QUEUE_UPDATE" => self.update_queue(body),
+                    "QUEUE_INSERT" => self.insert(body),
+                    "QUEUE_REMOVE" => self.remove(&body["itemIds"]),
+                    "QUEUE_GET_ITEM_IDS" => {
+                        let ids: Vec<i64> = self.queue.items.iter().map(|item| item.id).collect();
+                        let answer = json!({"type": "QUEUE_ITEM_IDS", "requestId": request, "itemIds": ids});
+                        return self.send(client, MEDIA, &message.to, &message.source, &answer);
+                    }
+                    "QUEUE_GET_ITEMS" => {
+                        // Mehr als ein paar auf einmal passen nicht in eine Nachricht.
+                        let wanted = body["itemIds"].as_array().into_iter().flatten();
+                        let items: Vec<Value> = wanted.filter_map(|id| self.queue.find(id)).take(5).map(|at| self.item(at)).collect();
+                        let answer = json!({"type": "QUEUE_ITEMS", "requestId": request, "items": items});
+                        return self.send(client, MEDIA, &message.to, &message.source, &answer);
+                    }
                     _ => self.set_rate(body["playbackRate"].as_f64().unwrap_or(1.0)),
                 }
             }
@@ -338,51 +483,167 @@ impl Receiver {
         }
     }
 
-    fn load(&mut self, client: Client, from: &str, request: u64, body: &Value) {
-        let source = &body["media"];
-        let url = source["contentUrl"].as_str().or(source["contentId"].as_str()).unwrap_or_default().to_owned();
+    fn load(&mut self, client: Client, from: &str, request: u64, kind: &str, body: &Value) {
         self.finish("INTERRUPTED");
         self.failed = None;
-        let metadata = &source["metadata"];
-        let text = |key: &str| tidy(metadata[key].as_str().unwrap_or_default());
-        let title = match text("title") {
-            title if title.is_empty() => host(&url).to_owned(),
-            title => title,
-        };
-        // Nur Adressen im Netz: GStreamer öffnet sonst auch Dateien und das Mikrofon dieses Laptops.
-        if !url.starts_with("http://") && !url.starts_with("https://") || url.len() > 8192 {
-            self.failed = Some(title);
-            return self.load_failed(client, from, request);
+        let list = if kind == "QUEUE_LOAD" { body } else { &body["queueData"] };
+        let mut items = self.items(&list["items"], ITEMS);
+        if items.is_empty() {
+            items = self.items(&json!([body]), 1);
         }
-        let live = source["streamType"] == "LIVE";
-        let position = if live { 0.0 } else { body["currentTime"].as_f64().unwrap_or(0.0).max(0.0) };
-        let rate = if live { 1.0 } else { rate(body["playbackRate"].as_f64().unwrap_or(1.0)) };
-        let play = body["autoplay"].as_bool().unwrap_or(true);
-        self.count += 1;
-        self.media = Some(Playing {
-            now: Now {
-                id: self.count,
-                title,
-                subtitle: ["artist", "subtitle", "albumName"].map(text).into_iter().find(|t| !t.is_empty()).unwrap_or_default(),
-                image: metadata["images"][0]["url"].as_str().filter(|u| u.starts_with("http")).unwrap_or_default().to_owned(),
-                live,
-                phase: Phase::Loading,
-                position,
-                duration: None,
-                rate,
-                retrying: false,
-            },
-            url: url.clone(),
-            content_type: source["contentType"].clone(),
-            // Geht an alle Handys zurück und muss dort in eine Nachricht passen.
-            metadata: if metadata.to_string().len() < 16 * 1024 { metadata.clone() } else { json!({}) },
-            order: Some((client, from.to_owned(), request)),
-        });
-        self.act(Action::Load { url, live, position, rate, play });
-        let status = self.media_status(request);
-        self.send(client, MEDIA, &self.transport(), from, &status);
-        self.tell_media();
+        let at = (list["startIndex"].as_u64().unwrap_or(0) as usize).min(items.len().saturating_sub(1));
+        self.queue = Queue { items, at, repeat: Repeat::read(&list["repeatMode"]).unwrap_or_default(), back: false };
+        self.loads += 1;
+        let position = body["currentTime"].as_f64();
+        let rate = rate(body["playbackRate"].as_f64().unwrap_or(1.0));
+        if self.begin(at, position, rate, self.loads, Some((client, from.to_owned(), request))) {
+            let status = self.media_status(request);
+            self.send(client, MEDIA, &self.transport(), from, &status);
+            self.tell_media();
+            self.tell_receiver();
+        }
+    }
+
+    /// Liest Einträge aus einem Auftrag und gibt jedem eine Nummer.
+    fn items(&mut self, list: &Value, room: usize) -> Vec<Item> {
+        let list = list.as_array().into_iter().flatten().filter(|entry| entry["media"].is_object()).take(room);
+        list.map(|entry| {
+            self.count += 1;
+            let start = entry["startTime"].as_f64().unwrap_or(0.0);
+            Item { id: self.count, media: entry["media"].clone(), autoplay: entry["autoplay"].as_bool().unwrap_or(true), start }
+        })
+        .collect()
+    }
+
+    /// Spielt den Eintrag [at]. Lässt er sich nicht öffnen, kommt der nächste dran; false, wenn keiner geht.
+    fn begin(&mut self, mut at: usize, mut position: Option<f64>, rate: f64, id: i64, order: Option<Order>) -> bool {
+        while let Some(item) = self.queue.items.get(at) {
+            self.queue.at = at;
+            let source = &item.media;
+            let url = source["contentUrl"].as_str().or(source["contentId"].as_str()).unwrap_or_default().to_owned();
+            let metadata = &source["metadata"];
+            let text = |key: &str| tidy(metadata[key].as_str().unwrap_or_default());
+            let title = match text("title") {
+                title if title.is_empty() => host(&url).to_owned(),
+                title => title,
+            };
+            // Nur Adressen im Netz: GStreamer öffnet sonst auch Dateien und das Mikrofon dieses Laptops.
+            if !url.starts_with("http://") && !url.starts_with("https://") || url.len() > 8192 {
+                self.failed = Some(title);
+                position = None;
+                at += 1;
+                continue;
+            }
+            let live = source["streamType"] == "LIVE";
+            let position = if live { 0.0 } else { position.unwrap_or(item.start).max(0.0) };
+            let rate = if live { 1.0 } else { rate };
+            let play = item.autoplay;
+            self.count += 1;
+            self.media = Some(Playing {
+                now: Now {
+                    id: self.count,
+                    title,
+                    subtitle: ["artist", "subtitle", "albumName"].map(text).into_iter().find(|t| !t.is_empty()).unwrap_or_default(),
+                    image: metadata["images"][0]["url"].as_str().filter(|u| u.starts_with("http")).unwrap_or_default().to_owned(),
+                    live,
+                    phase: Phase::Loading,
+                    position,
+                    duration: None,
+                    rate,
+                    retrying: false,
+                    url: url.clone(),
+                    content_type: source["contentType"].as_str().unwrap_or_default().to_owned(),
+                    previous: false,
+                    next: false,
+                },
+                id,
+                metadata: about(metadata),
+                order,
+            });
+            self.act(Action::Load { url, live, position, rate, play });
+            return true;
+        }
+        self.media = None;
+        if let Some((client, from, request)) = order {
+            self.load_failed(client, &from, request);
+        }
+        false
+    }
+
+    /// Wechselt innerhalb der Warteschlange.
+    fn go(&mut self, at: usize, position: Option<f64>) {
+        let Some(media) = self.media.take() else { return };
+        self.failed = None;
+        self.queue.back = at < self.queue.at;
+        if let Some(item) = self.queue.items.get_mut(at) {
+            // Wer weiterschaltet, will etwas hören.
+            item.autoplay = true;
+        }
+        if !self.begin(at, position, media.now.rate, media.id, media.order.clone()) {
+            // Der Auftrag ist schon beantwortet; jetzt noch allen sagen, dass Schluss ist.
+            self.media = Some(Playing { order: None, ..media });
+            self.finish("ERROR");
+        }
         self.tell_receiver();
+    }
+
+    fn update_queue(&mut self, body: &Value) {
+        if let Some(repeat) = Repeat::read(&body["repeatMode"]) {
+            self.queue.repeat = repeat;
+        }
+        let position = body["currentTime"].as_f64();
+        if let Some(at) = self.queue.find(&body["currentItemId"]) {
+            self.go(at, position);
+        } else if let Some(step) = body["jump"].as_i64().filter(|step| *step != 0) {
+            let at = self.queue.at as i64 + step;
+            let size = self.queue.items.len() as i64;
+            let inside = (0..size).contains(&at) || self.queue.repeat == Repeat::All;
+            if inside && size > 0 {
+                self.go(at.rem_euclid(size) as usize, position);
+            }
+        }
+    }
+
+    fn insert(&mut self, body: &Value) {
+        let new = self.items(&body["items"], ITEMS.saturating_sub(self.queue.items.len()));
+        let queue = &mut self.queue;
+        let place = queue.find(&body["insertBefore"]).unwrap_or(queue.items.len());
+        if place <= queue.at {
+            queue.at += new.len();
+        }
+        queue.items.splice(place..place, new);
+    }
+
+    fn remove(&mut self, ids: &Value) {
+        let gone = |item: &Item| ids.as_array().is_some_and(|ids| ids.iter().any(|id| id.as_i64() == Some(item.id)));
+        let queue = &mut self.queue;
+        let current = queue.items.get(queue.at).is_some_and(gone);
+        let before = queue.items.iter().take(queue.at).filter(|item| gone(item)).count();
+        queue.items.retain(|item| !gone(item));
+        queue.at -= before;
+        if current {
+            match queue.at {
+                at if at < queue.items.len() => self.go(at, None),
+                _ => self.finish("CANCELLED"),
+            }
+        }
+    }
+
+    fn item(&self, at: usize) -> Value {
+        let item = &self.queue.items[at];
+        let (id, media) = (&item.media["contentId"], &item.media);
+        json!({
+            "itemId": item.id,
+            "orderId": at,
+            "autoplay": item.autoplay,
+            "startTime": item.start,
+            "media": {
+                "contentId": id,
+                "contentType": media["contentType"],
+                "streamType": media["streamType"],
+                "metadata": about(&media["metadata"]),
+            },
+        })
     }
 
     fn load_failed(&mut self, client: Client, to: &str, request: u64) {
@@ -392,10 +653,11 @@ impl Receiver {
     /// Beendet, was läuft, und sagt allen, warum.
     fn finish(&mut self, reason: &str) {
         let Some(media) = self.media.take() else { return };
+        self.queue = Queue::default();
         // Nach dem Ende hat der Ton schon selbst aufgehört, ein weiterer Auftrag schadet aber nicht.
         self.act(Action::Stop);
         let status = json!({"type": "MEDIA_STATUS", "requestId": 0, "status": [{
-            "mediaSessionId": media.now.id,
+            "mediaSessionId": media.id,
             "playerState": "IDLE",
             "idleReason": reason,
             "currentTime": media.now.position,
@@ -444,37 +706,62 @@ impl Receiver {
     }
 
     fn media_status(&self, request: u64) -> Value {
-        let list = match &self.media {
-            None => json!([]),
-            Some(Playing { now, url, content_type, metadata, .. }) => json!([{
-                "mediaSessionId": now.id,
-                "playerState": match now.phase {
-                    Phase::Loading => "BUFFERING",
-                    Phase::Playing => "PLAYING",
-                    Phase::Paused => "PAUSED",
-                },
-                "currentTime": now.position,
-                "playbackRate": now.rate,
-                // Pause 1, Springen 2, Lautstärke 4, Stumm 8, Tempo 8192.
-                "supportedMediaCommands": if now.live { 1 | 4 | 8 } else { 1 | 2 | 4 | 8 | 8192 },
-                "volume": self.volume(),
-                "media": {
-                    "contentId": url,
-                    "contentUrl": url,
-                    "contentType": content_type,
-                    "streamType": if now.live { "LIVE" } else { "BUFFERED" },
-                    "metadata": metadata,
-                    "duration": now.duration,
-                },
-            }]),
+        let Some(Playing { now, id, metadata, .. }) = &self.media else {
+            return json!({"type": "MEDIA_STATUS", "requestId": request, "status": []});
         };
-        json!({"type": "MEDIA_STATUS", "requestId": request, "status": list})
+        // Pause 1, Springen 2, Lautstärke 4, Stumm 8, Weiter 64, Zurück 128, Tempo 8192.
+        let mut commands = if now.live { 1 | 4 | 8 } else { 1 | 2 | 4 | 8 | 8192 };
+        let queue = &self.queue;
+        commands |= if queue.next().is_some() { 64 } else { 0 } | if queue.previous().is_some() { 128 } else { 0 };
+        let mut status = json!({
+            "mediaSessionId": id,
+            "playerState": match now.phase {
+                Phase::Loading => "BUFFERING",
+                Phase::Playing => "PLAYING",
+                Phase::Paused => "PAUSED",
+            },
+            "currentTime": now.position,
+            "playbackRate": now.rate,
+            "supportedMediaCommands": commands,
+            "volume": self.volume(),
+            "media": {
+                "contentId": now.url,
+                "contentUrl": now.url,
+                "contentType": now.content_type,
+                "streamType": if now.live { "LIVE" } else { "BUFFERED" },
+                "metadata": metadata,
+                "duration": now.duration,
+            },
+        });
+        if let Some(item) = queue.items.get(queue.at) {
+            status["currentItemId"] = json!(item.id);
+            status["repeatMode"] = json!(queue.repeat.name());
+            // Nur die Nachbarn; den Rest holt sich, wer ihn braucht.
+            let near = queue.at.saturating_sub(1)..(queue.at + 2).min(queue.items.len());
+            status["items"] = near.map(|at| self.item(at)).collect();
+        }
+        json!({"type": "MEDIA_STATUS", "requestId": request, "status": [status]})
     }
 
     // --- Vom Laptop: Tasten im Fenster und Neuigkeiten vom Ton
 
     pub fn command(&mut self, command: Command) {
+        let volume = matches!(command, Command::Volume(_) | Command::Mute(_));
         match command {
+            Command::Start(station) => self.start(&station),
+            Command::Next => {
+                if let Some(at) = self.queue.next() {
+                    self.go(at, None);
+                }
+            }
+            Command::Previous => {
+                let begun = self.media.as_ref().is_some_and(|m| !m.now.live && m.now.position > RESTART);
+                match self.queue.previous() {
+                    Some(at) if !begun => self.go(at, None),
+                    _ => self.seek(0.0),
+                }
+            }
+            Command::Sleep(minutes) => self.set_sleep(minutes),
             Command::Play => self.play(),
             Command::Pause => self.pause(),
             Command::Stop => {
@@ -485,10 +772,59 @@ impl Receiver {
             Command::Volume(level) => self.set_volume(&json!({"level": level, "muted": false})),
             Command::Mute(muted) => self.set_volume(&json!({"muted": muted})),
         }
-        match command {
-            Command::Volume(_) | Command::Mute(_) => self.tell_receiver(),
-            _ => self.tell_media(),
+        if volume { self.tell_receiver() } else { self.tell_media() }
+    }
+
+    /// Ein Sender von vorhin, ohne Handy. Eine Sitzung gibt es trotzdem: So kann ein Handy dazukommen und übernehmen.
+    fn start(&mut self, station: &Station) {
+        self.finish("INTERRUPTED");
+        self.failed = None;
+        self.open_session();
+        let images = if station.image.is_empty() { json!([]) } else { json!([{"url": station.image}]) };
+        let media = json!({
+            "contentId": station.url,
+            "contentType": station.content_type,
+            "streamType": "LIVE",
+            "metadata": {"metadataType": 0, "title": station.title, "subtitle": station.subtitle, "images": images},
+        });
+        self.queue = Queue { items: self.items(&json!([{ "media": media }]), 1), ..Queue::default() };
+        self.loads += 1;
+        self.begin(0, None, 1.0, self.loads, None);
+        self.tell_receiver();
+    }
+
+    // --- Schlaftimer
+
+    fn set_sleep(&mut self, minutes: Option<u32>) {
+        if self.sleep.is_some_and(|left| left <= FADE) {
+            self.act(Action::Fade(None));
         }
+        self.sleep = minutes.map(|m| f64::from(m) * 60.0);
+    }
+
+    pub fn sleeping(&self) -> bool {
+        self.sleep.is_some()
+    }
+
+    /// So viele Sekunden sind vergangen.
+    pub fn pass(&mut self, seconds: f64) {
+        let Some(before) = self.sleep else { return };
+        let left = before - seconds;
+        if left > 0.0 {
+            self.sleep = Some(left);
+            if left <= FADE && before > FADE {
+                self.act(Action::Fade(Some(left)));
+            }
+            return;
+        }
+        self.sleep = None;
+        self.slept += 1;
+        // Pause statt Stopp: Eine Folge geht morgen an derselben Stelle weiter.
+        if self.media.as_ref().is_some_and(|m| m.now.phase != Phase::Paused) {
+            self.pause();
+            self.tell_media();
+        }
+        self.act(Action::Fade(None));
     }
 
     /// Jemand hat am Lautstärkeregler des Systems gedreht.
@@ -505,10 +841,29 @@ impl Receiver {
         let Some(media) = &mut self.media else { return };
         let phase = match report.state {
             SoundState::Active(phase) => phase,
-            SoundState::Ended => return self.finish("FINISHED"),
+            SoundState::Ended => {
+                let next = if self.queue.repeat == Repeat::Single { Some(self.queue.at) } else { self.queue.next() };
+                return match next {
+                    Some(at) => {
+                        self.go(at, None);
+                        self.tell_media();
+                    }
+                    None => self.finish("FINISHED"),
+                };
+            }
             SoundState::Failed => {
-                self.failed = Some(media.now.title.clone());
-                return self.finish("ERROR");
+                let title = media.now.title.clone();
+                // Nur vorwärts: Im Kreis herum liefe es ewig, wenn gar nichts geht.
+                let back = self.queue.at.checked_sub(1).filter(|_| self.queue.back);
+                let next = back.unwrap_or(self.queue.at + 1);
+                if next < self.queue.items.len() {
+                    self.go(next, None);
+                    self.tell_media();
+                } else {
+                    self.finish("ERROR");
+                }
+                self.failed = Some(title);
+                return;
             }
         };
         let before = (media.now.phase, media.now.duration.map(f64::round));
@@ -571,6 +926,11 @@ impl Receiver {
 
 fn rate(wish: f64) -> f64 {
     wish.clamp(*RATES.start(), *RATES.end())
+}
+
+/// Die Beschreibung geht an alle Handys zurück und muss dort in eine Nachricht passen.
+fn about(metadata: &Value) -> Value {
+    if metadata.to_string().len() < ABOUT { metadata.clone() } else { json!({}) }
 }
 
 /// Titel stammen von irgendwoher: eine Zeile, und nicht endlos.
@@ -796,6 +1156,157 @@ mod tests {
         say(&mut r, A, MEDIA, &session, json!({"type": "GET_STATUS", "requestId": 5}));
         assert_eq!(heard(&mut r, A)[0].body["type"], "CLOSE");
         assert_ne!(launch(&mut r, A), session);
+    }
+
+    fn queue(r: &mut Receiver, session: &str, names: &[&str]) {
+        let items: Vec<Value> = names
+            .iter()
+            .map(|n| json!({"media": {"contentId": format!("https://a.ch/{n}.mp3"), "streamType": "BUFFERED", "metadata": {"title": n}}}))
+            .collect();
+        say(
+            r,
+            A,
+            MEDIA,
+            session,
+            json!({"type": "QUEUE_LOAD", "requestId": 7, "items": items, "startIndex": 0, "repeatMode": "REPEAT_OFF"}),
+        );
+    }
+
+    fn playing(r: &Receiver) -> (String, bool, bool) {
+        let now = r.snapshot().now.unwrap();
+        (now.title, now.previous, now.next)
+    }
+
+    #[test]
+    fn plays_a_queue_in_order() {
+        let mut r = receiver();
+        let session = launch(&mut r, A);
+        queue(&mut r, &session, &["a", "b", "c"]);
+        let status = heard(&mut r, A)[0].body["status"][0].clone();
+        assert_eq!((&status["items"].as_array().unwrap().len(), &status["supportedMediaCommands"]), (&2, &json!(15 | 64 | 8192)));
+        assert_eq!(playing(&r), ("a".into(), false, true));
+        report(&mut r, PLAYING, 1.0);
+        heard(&mut r, A);
+        report(&mut r, SoundState::Ended, 1800.0);
+        // Dieselbe Nummer und kein IDLE dazwischen: Sonst räumt das Handy alles weg.
+        let messages = heard(&mut r, A);
+        let news = messages.iter().filter(|m| m.namespace == MEDIA).map(|m| &m.body["status"][0]).collect::<Vec<_>>();
+        assert!(news.iter().all(|s| s["mediaSessionId"] == status["mediaSessionId"] && s["playerState"] == "BUFFERING"));
+        assert_eq!(playing(&r), ("b".into(), true, true));
+        r.command(Command::Next);
+        assert_eq!(playing(&r), ("c".into(), true, false));
+        r.command(Command::Next);
+        assert_eq!(playing(&r).0, "c");
+        report(&mut r, PLAYING, 60.0);
+        acts(&mut r);
+        r.command(Command::Previous);
+        assert_eq!((playing(&r).0.as_str(), acts(&mut r)), ("c", vec![Action::Seek(0.0)]));
+        r.command(Command::Previous);
+        assert_eq!(playing(&r).0, "b");
+        say(&mut r, A, MEDIA, &session, json!({"type": "QUEUE_UPDATE", "requestId": 8, "jump": 1}));
+        assert_eq!(playing(&r).0, "c");
+        report(&mut r, SoundState::Ended, 1800.0);
+        assert_eq!(r.snapshot().now, None);
+    }
+
+    #[test]
+    fn changes_a_queue_while_it_plays() {
+        let mut r = receiver();
+        let session = launch(&mut r, A);
+        queue(&mut r, &session, &["a", "b"]);
+        heard(&mut r, A);
+        let ask = |r: &mut Receiver, body: Value| {
+            say(r, A, MEDIA, &session, body);
+            heard(r, A)[0].body.clone()
+        };
+        let ids = |r: &mut Receiver| ask(r, json!({"type": "QUEUE_GET_ITEM_IDS", "requestId": 9}))["itemIds"].as_array().unwrap().clone();
+        let old = ids(&mut r);
+        let new = json!([{"media": {"contentId": "https://a.ch/x.mp3", "metadata": {"title": "x"}}}]);
+        ask(&mut r, json!({"type": "QUEUE_INSERT", "requestId": 9, "items": new, "insertBefore": old[0]}));
+        assert_eq!((playing(&r), ids(&mut r).len()), (("a".into(), true, true), 3));
+        // Was gerade läuft, fällt weg: Das nächste rückt nach.
+        ask(&mut r, json!({"type": "QUEUE_REMOVE", "requestId": 9, "itemIds": [old[0]]}));
+        assert_eq!(playing(&r), ("b".into(), true, false));
+        ask(&mut r, json!({"type": "QUEUE_UPDATE", "requestId": 9, "repeatMode": "REPEAT_ALL"}));
+        r.command(Command::Next);
+        assert_eq!(playing(&r).0, "x");
+        heard(&mut r, A);
+        let items = ask(&mut r, json!({"type": "QUEUE_GET_ITEMS", "requestId": 9, "itemIds": [old[1]]}));
+        assert_eq!(items["items"][0]["media"]["metadata"]["title"], "b");
+        let rest = ids(&mut r);
+        ask(&mut r, json!({"type": "QUEUE_REMOVE", "requestId": 9, "itemIds": rest}));
+        assert_eq!(r.snapshot().now, None);
+    }
+
+    #[test]
+    fn skips_what_cannot_be_played() {
+        let mut r = receiver();
+        let session = launch(&mut r, A);
+        queue(&mut r, &session, &["a", "b"]);
+        r.command(Command::Sleep(None));
+        say(&mut r, A, MEDIA, &session, json!({"type": "QUEUE_UPDATE", "requestId": 9, "repeatMode": "REPEAT_ALL"}));
+        heard(&mut r, A);
+        report(&mut r, SoundState::Failed, 0.0);
+        assert_eq!(playing(&r).0, "b");
+        r.command(Command::Previous);
+        report(&mut r, SoundState::Failed, 0.0);
+        assert_eq!(playing(&r).0, "b");
+        // Geht gar nichts, ist nach einer Runde Schluss, und das Handy erfährt es.
+        report(&mut r, SoundState::Failed, 0.0);
+        assert_eq!((r.snapshot().now, r.snapshot().failed.as_deref()), (None, Some("b")));
+        assert_eq!(heard(&mut r, A).pop().unwrap().body["type"], "LOAD_FAILED");
+        let items = json!([{"media": {"contentId": "file:///etc/passwd"}}, {"media": {"contentId": "https://a.ch/b.mp3"}}]);
+        acts(&mut r);
+        say(&mut r, A, MEDIA, &session, json!({"type": "QUEUE_LOAD", "requestId": 7, "items": items}));
+        assert!(matches!(&acts(&mut r)[..], [Action::Load { url, .. }] if url == "https://a.ch/b.mp3"));
+    }
+
+    #[test]
+    fn skips_backwards_too() {
+        let mut r = receiver();
+        let session = launch(&mut r, A);
+        queue(&mut r, &session, &["a", "kaputt", "c"]);
+        r.command(Command::Next);
+        report(&mut r, SoundState::Failed, 0.0);
+        assert_eq!(playing(&r).0, "c");
+        r.command(Command::Previous);
+        report(&mut r, SoundState::Failed, 0.0);
+        assert_eq!(playing(&r).0, "a");
+    }
+
+    #[test]
+    fn falls_asleep_gently() {
+        let mut r = receiver();
+        let session = launch(&mut r, A);
+        load(&mut r, A, &session, 7, false);
+        report(&mut r, PLAYING, 100.0);
+        acts(&mut r);
+        r.command(Command::Sleep(Some(15)));
+        r.pass(1.0);
+        assert_eq!((r.snapshot().sleep, acts(&mut r)), (Some(15), vec![]));
+        r.pass(870.0);
+        assert_eq!(acts(&mut r), [Action::Fade(Some(29.0))]);
+        // Doch noch wach: Der Ton kommt zurück.
+        r.command(Command::Sleep(Some(1)));
+        assert_eq!(acts(&mut r), [Action::Fade(None)]);
+        heard(&mut r, A);
+        r.pass(60.0);
+        assert_eq!(acts(&mut r), [Action::Pause, Action::Fade(None)]);
+        assert_eq!(heard(&mut r, A)[0].body["status"][0]["playerState"], "PAUSED");
+        let after = r.snapshot();
+        assert_eq!((after.sleep, after.slept, after.now.unwrap().position), (None, 1, 100.0));
+    }
+
+    #[test]
+    fn starts_a_station_without_a_phone() {
+        let mut r = receiver();
+        let station = Station { url: "https://a.ch/srf".into(), title: "SRF 1".into(), ..Station::default() };
+        r.command(Command::Start(station));
+        assert!(matches!(&acts(&mut r)[..], [Action::Load { live: true, play: true, .. }]));
+        assert_eq!(r.snapshot().now.unwrap().title, "SRF 1");
+        // Ein Handy, das jetzt dazukommt, findet die laufende Sitzung.
+        say(&mut r, A, CONTROL, RECEIVER, json!({"type": "GET_STATUS", "requestId": 1}));
+        assert_eq!(heard(&mut r, A).pop().unwrap().body["status"]["applications"][0]["statusText"], "SRF 1");
     }
 
     #[test]
