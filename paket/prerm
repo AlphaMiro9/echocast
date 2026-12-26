@@ -1,0 +1,7 @@
+#!/bin/sh
+# Beim Entfernen verschwindet auch die Firewall-Regel; beim Aktualisieren bleibt sie.
+set -e
+if [ "$1" = remove ] && [ -x /usr/lib/echocast/freigabe ]; then
+    /usr/lib/echocast/freigabe entfernen || echo "EchoCast: Die Firewall-Regel liess sich nicht entfernen." >&2
+    rmdir --ignore-fail-on-non-empty /var/lib/echocast 2>/dev/null || true
+fi

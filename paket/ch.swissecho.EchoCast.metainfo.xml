@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>ch.swissecho.EchoCast</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>EchoCast</name>
+  <summary>Play radio and podcasts from your phone on this laptop</summary>
+  <summary xml:lang="de">Radio und Podcasts vom Handy auf diesem Laptop abspielen</summary>
+  <summary xml:lang="fr">Écouter la radio et les podcasts du téléphone sur cet ordinateur</summary>
+  <summary xml:lang="it">Ascolta radio e podcast del telefono su questo portatile</summary>
+  <summary xml:lang="rm">Tadlar radio e podcasts dal telefonin sin quest laptop</summary>
+  <description>
+    <p>EchoCast turns your laptop into a speaker for SwissEcho, the Swiss radio app. Open EchoCast, pick the laptop on your phone and listen.</p>
+    <p xml:lang="de">EchoCast macht deinen Laptop zum Lautsprecher für SwissEcho, die Schweizer Radio-App. EchoCast öffnen, am Handy den Laptop wählen und hören.</p>
+    <p xml:lang="fr">EchoCast transforme ton ordinateur en haut-parleur pour SwissEcho, l’app radio suisse. Ouvre EchoCast, choisis l’ordinateur sur ton téléphone et écoute.</p>
+    <p xml:lang="it">EchoCast trasforma il tuo portatile in un altoparlante per SwissEcho, l’app radio svizzera. Apri EchoCast, scegli il portatile sul telefono e ascolta.</p>
+    <p xml:lang="rm">EchoCast fa da tes laptop in autpledader per SwissEcho, l’app da radio svizra. Avra EchoCast, tscherna il laptop sin il telefonin e taidla.</p>
+  </description>
+  <launchable type="desktop-id">ch.swissecho.EchoCast.desktop</launchable>
+  <developer id="ch.swissecho">
+    <name>SwissEcho</name>
+  </developer>
+  <url type="homepage">https://github.com/AlphaMiro9/swissecho</url>
+  <provides>
+    <binary>echocast</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <internet>always</internet>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <releases>
+    <release version="0.1.0" date="2026-12-26"/>
+  </releases>
+</component>

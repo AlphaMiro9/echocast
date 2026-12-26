@@ -1,0 +1,18 @@
+[package]
+name = "echocast-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cast-Gespräch und Ton von EchoCast, ohne Oberfläche und ohne Linux-Dienste"
+
+[dependencies]
+futures = "0.3"
+gstreamer = "0.25"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

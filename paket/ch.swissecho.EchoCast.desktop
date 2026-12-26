@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=EchoCast
+GenericName=Speaker for SwissEcho
+GenericName[de]=Lautsprecher für SwissEcho
+GenericName[fr]=Haut-parleur pour SwissEcho
+GenericName[it]=Altoparlante per SwissEcho
+GenericName[rm]=Autpledader per SwissEcho
+Comment=Play radio and podcasts from your phone on this laptop
+Comment[de]=Radio und Podcasts vom Handy auf diesem Laptop abspielen
+Comment[fr]=Écouter la radio et les podcasts du téléphone sur cet ordinateur
+Comment[it]=Ascolta radio e podcast del telefono su questo portatile
+Comment[rm]=Tadlar radio e podcasts dal telefonin sin quest laptop
+Exec=echocast
+Icon=ch.swissecho.EchoCast
+Terminal=false
+StartupNotify=true
+SingleMainWindow=true
+Categories=AudioVideo;Audio;Player;
+Keywords=Chromecast;Cast;Radio;Podcast;SwissEcho;

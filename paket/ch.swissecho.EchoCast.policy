@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>EchoCast</vendor>
+  <icon_name>ch.swissecho.EchoCast</icon_name>
+  <action id="ch.swissecho.EchoCast.share">
+    <description>Allow phones on this home network to reach EchoCast</description>
+    <description xml:lang="de">Handys in diesem Heimnetz zu EchoCast durchlassen</description>
+    <description xml:lang="fr">Autoriser les téléphones de ce réseau à joindre EchoCast</description>
+    <description xml:lang="it">Consenti ai telefoni di questa rete di raggiungere EchoCast</description>
+    <description xml:lang="rm">Laschar passar ils telefonins da questa rait tar EchoCast</description>
+    <message>EchoCast wants to let phones on this home network through the firewall.</message>
+    <message xml:lang="de">EchoCast möchte Handys in diesem Heimnetz durch die Firewall lassen.</message>
+    <message xml:lang="fr">EchoCast souhaite laisser passer les téléphones de ce réseau à travers le pare-feu.</message>
+    <message xml:lang="it">EchoCast vuole lasciar passare i telefoni di questa rete attraverso il firewall.</message>
+    <message xml:lang="rm">EchoCast vul laschar passar ils telefonins da questa rait tras il firewall.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/echocast/freigabe</annotate>
+  </action>
+</policyconfig>

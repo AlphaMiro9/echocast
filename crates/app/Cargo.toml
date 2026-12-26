@@ -1,0 +1,22 @@
+[package]
+name = "echocast"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Macht den Laptop zum Lautsprecher für SwissEcho"
+
+[dependencies]
+echocast-core = { path = "../core" }
+if-addrs = "0.13"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+tokio = { version = "1", features = ["process"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+zbus = { version = "6", default-features = false, features = ["tokio"] }
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic"
+rev = "ea55b4848667f4ade977f81b302cf72e6a99e9b4"
+default-features = false
+features = ["a11y", "dbus-config", "multi-window", "single-instance", "tokio", "wayland", "wgpu", "winit"]
