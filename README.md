@@ -38,7 +38,7 @@ Einmal koppeln, dann spielt das Handy auf dem Laptop. EchoCast zeigt, was läuft
 | --- | --- |
 | Pop!_OS 24.04 oder Ubuntu 24.04 | `.deb`, am bequemsten |
 | Anderes Linux mit Flatpak | `.flatpak` |
-| Anderes Linux, ohne etwas zu installieren | `.AppImage`, vor dem Start als ausführbar markieren |
+| Anderes Linux ab etwa 2024, ohne etwas zu installieren | `.AppImage`, vor dem Start als ausführbar markieren |
 
 Beim Flatpak schaltest du Bluetooth vor dem Koppeln manchmal selbst ein.
 
