@@ -37,9 +37,9 @@ jobs:
         with: { name: flatpak, path: dist/*.flatpak, if-no-files-found: error }
 
   appimage:
-    # Je älter das System beim Bauen, auf desto mehr Systemen läuft es.
+    # Je älter das System beim Bauen, auf desto mehr Systemen läuft es. Noch älter ging nicht, siehe tools/appimage.sh.
     runs-on: ubuntu-24.04
-    container: debian:12
+    container: ubuntu:24.04
     steps:
       - run: >-
           apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl file git pkg-config
@@ -67,7 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: "debian:12", holen: "apt-get update && apt-get install -y --no-install-recommends weston libegl1 libgl1-mesa-dri dbus" }
+          - { system: "debian:13", holen: "apt-get update && apt-get install -y --no-install-recommends weston libegl1 libgl1-mesa-dri dbus" }
           - { system: "fedora:latest", holen: "dnf install -y weston mesa-libEGL mesa-dri-drivers libxkbcommon dbus-daemon" }
     container: ${{ matrix.system }}
     steps:

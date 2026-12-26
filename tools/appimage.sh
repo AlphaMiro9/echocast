@@ -1,5 +1,6 @@
 #!/bin/bash
-# Baut dist/EchoCast-<Version>-x86_64.AppImage. Gedacht für Debian 12: Auf älteren Systemen als dem, wo es gebaut ist, läuft es nicht.
+# Baut dist/EchoCast-<Version>-x86_64.AppImage. Gedacht für Ubuntu 24.04: Auf deutlich älteren Systemen läuft es nicht,
+# aber das GStreamer aus Debian 12 bricht bei vielen HLS-Sendern ab.
 # $APPIMAGETOOL und $APPIMAGE_RUNTIME zeigen auf die beiden Dateien vom AppImage-Projekt.
 set -euo pipefail
 umask 022
@@ -16,9 +17,10 @@ lib=$wurzel/usr/lib
 tools/einrichten.sh "$wurzel/usr"
 
 # Nur, was Radio und Podcasts brauchen: holen, auspacken, abspielen.
+# Manche HLS-Sender schicken ein Bild mit. Ohne openh264 und videoparsersbad käme dort auch kein Ton.
 mkdir -p "$lib/gstreamer-1.0" "$lib/gio/modules"
 for teil in adaptivedemux2 aes apetag audioconvert audiofx audioparsers audioresample coreelements faad flac gio hls icydemux \
-    id3demux isomp4 matroska mpegtsdemux mpg123 ogg opus opusparse playback pulseaudio soup typefindfunctions volume vorbis wavparse; do
+    id3demux isomp4 matroska mpegtsdemux mpg123 ogg openh264 opus opusparse playback pulseaudio soup typefindfunctions videoparsersbad volume vorbis wavparse; do
     cp "$system/gstreamer-1.0/libgst$teil.so" "$lib/gstreamer-1.0/"
 done
 cp "$system/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner" "$lib/gstreamer-1.0/"

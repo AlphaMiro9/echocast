@@ -52,7 +52,7 @@ cargo clippy --workspace --all-targets
 tools/paket.sh
 ```
 
-Das Paket liegt danach in `dist/`. Flatpak (`paket/ch.swissecho.EchoCast.yml`) und AppImage (`tools/appimage.sh`, in Debian 12) baut GitHub. Beiden fehlt der Helfer für die Firewall, darum zeigt das Fenster dort den Befehl. Das Flatpak darf Bluetooth nicht entsperren: Dafür bräuchte es Zugriff auf alle Geräte.
+Das Paket liegt danach in `dist/`. Flatpak (`paket/ch.swissecho.EchoCast.yml`) und AppImage (`tools/appimage.sh`, in Ubuntu 24.04) baut GitHub. Beiden fehlt der Helfer für die Firewall, darum zeigt das Fenster dort den Befehl. Das Flatpak darf Bluetooth nicht entsperren: Dafür bräuchte es Zugriff auf alle Geräte.
 
  `ECHOCAST_PORT=8010 cargo run -p echocast` läuft neben einem anderen Empfänger, `cargo run -p echocast-core --example dienst -- 8010` ganz ohne Fenster.
 
