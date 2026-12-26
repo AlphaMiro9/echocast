@@ -19,6 +19,8 @@ use crate::mpris;
 const OPEN: Duration = Duration::from_secs(180);
 /// Meldungen kommen in Schüben; einmal nachsehen genügt.
 const PAUSE: Duration = Duration::from_millis(150);
+/// So oft versuchen wir einzuschalten: Nach der Sperre braucht der Chip oft ein paar Sekunden.
+const TRIES: usize = 8;
 const AGENT: &str = "/ch/swissecho/EchoCast/bluetooth";
 /// Damit bietet ein Handy an, Ton zu schicken; Kopfhörer tun das nicht.
 const SOURCE: &str = "0000110a-0000-1000-8000-00805f9b34fb";
@@ -39,6 +41,8 @@ pub struct Bluetooth {
 pub enum Pairing {
     #[default]
     Off,
+    /// Bluetooth geht gerade an.
+    Starting,
     /// Sichtbar unter diesem Namen.
     Open(String),
     /// Zeigt das Handy dieselbe Zahl? Manche Geräte haben keine.
@@ -376,6 +380,9 @@ impl Follower {
     async fn act(&mut self, ask: Ask) {
         match ask {
             Ask::Pair => {
+                // Das Einschalten dauert; ohne Antwort drückt man sonst anderswo weiter.
+                self.pairing = Pairing::Starting;
+                self.publish();
                 if let Err(e) = self.open().await {
                     tracing::warn!("Bluetooth einschalten: {e}");
                     self.close().await;
@@ -437,8 +444,14 @@ impl Follower {
         if !powered && self.set(&path, adapter, "Powered", true.into()).await.is_err() {
             // Gesperrt wie im Flugmodus: erst freigeben, dann einschalten.
             unblock().map_err(|e| zbus::Error::Failure(e.to_string()))?;
-            sleep(Duration::from_millis(500)).await;
-            self.set(&path, adapter, "Powered", true.into()).await?;
+            for round in 1.. {
+                sleep(Duration::from_millis(700)).await;
+                match self.set(&path, adapter, "Powered", true.into()).await {
+                    Ok(()) => break,
+                    Err(e) if round == TRIES => return Err(e),
+                    Err(e) => tracing::info!("Bluetooth ist noch nicht so weit: {e}"),
+                }
+            }
         }
         let place = ObjectPath::try_from(AGENT)?;
         // Schon angemeldet ist kein Fehler: Der Nutzer hat nur nochmals gedrückt.
@@ -492,6 +505,15 @@ impl Follower {
 
     /// Ist das Handy gekoppelt, darf es künftig von selbst wiederkommen.
     async fn greet(&mut self) {
+        if !matches!(self.pairing, Pairing::Open(_) | Pairing::Question { .. }) {
+            return;
+        }
+        if self.found.adapter.as_ref().is_none_or(|a| !a.powered) {
+            // Jemand hat Bluetooth ausgeschaltet: Jetzt findet uns kein Handy mehr.
+            self.close().await;
+            self.pairing = Pairing::Failed;
+            return;
+        }
         if !matches!(self.pairing, Pairing::Open(_)) {
             return;
         }

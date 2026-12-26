@@ -422,6 +422,7 @@ impl Window {
                 (help.replace("{}", phone), row::with_capacity(2).push(ask(t.no, Ask::Answer(false))).push(yes))
             }
             Pairing::Open(name) => (t.pair_help.replace("{}", name), row::with_capacity(1).push(ask(t.cancel, Ask::Cancel))),
+            Pairing::Starting => (t.pair_start.to_owned(), row::with_capacity(0)),
             Pairing::Off | Pairing::Failed => (t.pair_failed.to_owned(), row::with_capacity(1).push(ask(t.done, Ask::Cancel))),
         };
         column::with_capacity(5)
