@@ -1,6 +1,7 @@
 #!/bin/bash
 # Baut dist/echocast_<Version>_amd64.deb. Braucht dpkg-dev; root braucht es nicht.
 set -euo pipefail
+umask 022
 cd "$(dirname "$0")/.."
 . tools/umgebung.sh
 cargo build --release --locked -p echocast
